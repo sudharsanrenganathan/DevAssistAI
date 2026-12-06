@@ -7,8 +7,9 @@
 /* ─── Thinking animation ──────────────────────────────────────────── */
 
 /**
- * Fetch thinking steps from Context DNA, then animate them one-by-one
- * inside a collapsible "thought bubble" message in the chat scroll.
+ * Start the Context DNA thinking animation and return a handle immediately.
+ * The API fetch and step animation run in the background (parallel with the
+ * main AI request) so this function never blocks the caller.
  *
  * @param {string} feature  - Feature name: "circuit" | "global_chat" | "secret_ai" etc.
  * @param {string} query    - The user's query (used to build relevant steps).
@@ -16,8 +17,8 @@
  * @returns {{ el: HTMLElement, resolve: function(elapsed: number) }}
  *   Call resolve(elapsed) to mark done and show "Thought for Xs".
  */
-async function startDnaThinking(feature, query, scrollEl) {
-  // Build the bubble immediately with a spinner
+function startDnaThinking(feature, query, scrollEl) {
+  // Build the bubble immediately with a spinner — synchronous, no await
   var bubble = document.createElement('div');
   bubble.className = 'dna-think';
   bubble.innerHTML =
@@ -42,19 +43,18 @@ async function startDnaThinking(feature, query, scrollEl) {
   }, 500);
   var cancelled = false;
 
-  // Fetch steps in background — if it fails, use defaults
-  var steps = ['Accessing Context DNA...', 'Building personalized response...'];
-  try {
-    var r = await authFetch('/api/context-dna/think?feature=' +
-        encodeURIComponent(feature) + '&query=' + encodeURIComponent((query || '').slice(0, 120)));
-    if (r.ok) {
-      var d = await r.json();
-      if (d.steps && d.steps.length) steps = d.steps;
-    }
-  } catch (_) {}
+  // Fetch steps + run animation entirely in background — never blocks caller
+  (async function() {
+    var steps = ['Accessing Context DNA...', 'Building personalized response...'];
+    try {
+      var r = await authFetch('/api/context-dna/think?feature=' +
+          encodeURIComponent(feature) + '&query=' + encodeURIComponent((query || '').slice(0, 120)));
+      if (r.ok) {
+        var d = await r.json();
+        if (d.steps && d.steps.length) steps = d.steps;
+      }
+    } catch (_) {}
 
-  // Animate steps with 450ms delay between them
-  async function runSteps() {
     for (var i = 0; i < steps.length && !cancelled; i++) {
       var row = document.createElement('div');
       row.className = 'dna-step';
@@ -64,8 +64,7 @@ async function startDnaThinking(feature, query, scrollEl) {
       scrollEl.scrollTop = scrollEl.scrollHeight;
       await sleep(450);
     }
-  }
-  runSteps();
+  })();
 
   return {
     el: bubble,

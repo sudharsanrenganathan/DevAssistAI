@@ -7,6 +7,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+  if (typeof pdfjsLib !== 'undefined') {
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+</script>
 <script src="auth-guard.js"></script>
 <script src="context-dna.js"></script>
 <style>
@@ -318,22 +325,45 @@ function onToggle() {
 async function onResumeFile(input) {
   var file = input.files[0];
   if (!file) return;
+  input.value = '';
+
   if (file.type === 'text/plain') {
     var text = await file.text();
     document.getElementById('fResume').value = text;
-    toast('Resume text loaded');
+    toast('Resume text loaded — review and save');
     return;
   }
-  // PDF: send to backend for text extraction
-  toast('Extracting resume text...');
+
+  if (file.type !== 'application/pdf') {
+    toast('Please upload a PDF or .txt file');
+    return;
+  }
+
+  if (typeof pdfjsLib === 'undefined') {
+    toast('PDF reader not loaded yet — try again in a moment');
+    return;
+  }
+
+  toast('Extracting text from PDF…');
   try {
-    var fd = new FormData();
-    fd.append('file', file);
-    // Use the existing upload endpoint and extract text client-side via FileReader
-    // For now, inform user to paste manually if PDF extraction isn't wired
-    toast('PDF detected — text extraction coming soon. Please paste text manually for now.');
+    var arrayBuffer = await file.arrayBuffer();
+    var pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    var allText = '';
+    for (var i = 1; i <= pdf.numPages; i++) {
+      var page = await pdf.getPage(i);
+      var content = await page.getTextContent();
+      var pageText = content.items.map(function(item) { return item.str; }).join(' ');
+      allText += pageText + '\n';
+    }
+    allText = allText.trim();
+    if (!allText) {
+      toast('No readable text found in PDF — please paste manually');
+      return;
+    }
+    document.getElementById('fResume').value = allText;
+    toast('PDF extracted (' + pdf.numPages + ' page' + (pdf.numPages > 1 ? 's' : '') + ') — review and save');
   } catch (e) {
-    toast('Could not read file: ' + e.message);
+    toast('Could not read PDF: ' + e.message);
   }
 }
 

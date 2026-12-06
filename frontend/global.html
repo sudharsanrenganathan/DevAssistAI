@@ -456,7 +456,7 @@ async function send() {
     // ADD USER MESSAGE
     add(questionToSend, "user");
     
-    // ADD LOADING STATE + Context DNA thinking animation
+    // ADD LOADING STATE
     const messagesContainer = document.getElementById("messages");
     const loadingDiv = document.createElement("div");
     loadingDiv.className = "msg bot loading";
@@ -465,9 +465,6 @@ async function send() {
     messagesContainer.scrollTop = messagesContainer.scrollHeight;
     var t0 = Date.now();
     var thinkHandle = null;
-    if (typeof startDnaThinking !== 'undefined') {
-      thinkHandle = await startDnaThinking('global_chat', q, messagesContainer);
-    }
 
     try {
         // Create chat if needed
@@ -475,32 +472,37 @@ async function send() {
             const res = await authFetch(`/api/global-chat/create`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ 
-                    message: q, 
-                    userId: localStorage.getItem('userId') 
+                body: JSON.stringify({
+                    message: q,
+                    userId: localStorage.getItem('userId')
                 })
             });
-            
+
             if (!res.ok) {
                 throw new Error(`Failed to create chat: ${res.status}`);
             }
-            
+
             const chat = await res.json();
             currentChatId = chat.id;
             loadSessions();
         }
-        
+
         const activeChatId = currentChatId;
-        
-        // Save user message
+
+        // Save user message to DB first — before DNA/AI so refresh never loses it
         const userSave = await authFetch(`/api/global-chat/${activeChatId}/message`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ role: "user", content: questionToSend })
         });
-        
+
         if (!userSave.ok) {
             console.error("❌ User message save failed:", userSave.status);
+        }
+
+        // Start DNA thinking in background (non-blocking, parallel with AI call)
+        if (typeof startDnaThinking !== 'undefined') {
+          thinkHandle = startDnaThinking('global_chat', q, messagesContainer);
         }
         
         // Get AI response
