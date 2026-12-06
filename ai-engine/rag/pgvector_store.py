@@ -14,6 +14,7 @@ from psycopg2.extras import execute_values
 
 def _connect():
     return psycopg2.connect(os.getenv("DATABASE_URL"))
+    .
 
 
 def _vector_literal(vec) -> str:

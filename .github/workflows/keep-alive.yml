@@ -1,0 +1,36 @@
+name: Keep Render Services Warm
+
+# Render's free tier spins a service down after ~15 min of no external traffic.
+# Waking a spun-down Java backend cold-starts the JVM + Spring + DB pool, which
+# can take well over 2 minutes — long enough that the frontend's requests hang
+# and the app looks broken. This workflow sends real external traffic to both
+# Render services every 10 minutes so they never go cold.
+#
+# Note: the in-app KeepAliveService cannot do this for the backend — it pings
+# localhost, which does not reset Render's proxy idle timer, and it is asleep
+# whenever the backend itself is asleep. Only an EXTERNAL pinger works.
+
+on:
+  schedule:
+    # Every 10 minutes. GitHub cron can be delayed under load, so 10 min leaves
+    # margin against Render's 15 min idle window.
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}   # allow manual runs from the Actions tab
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping backend (Spring Boot)
+        run: |
+          curl -sS -m 240 --retry 3 --retry-delay 10 --retry-all-errors \
+            -o /dev/null \
+            -w "backend /health -> HTTP %{http_code} in %{time_total}s\n" \
+            https://devassist-backend-kpa2.onrender.com/health
+
+      - name: Ping AI engine (FastAPI)
+        run: |
+          curl -sS -m 240 --retry 3 --retry-delay 10 --retry-all-errors \
+            -o /dev/null \
+            -w "ai-engine / -> HTTP %{http_code} in %{time_total}s\n" \
+            https://devassist-ai-engine.onrender.com/

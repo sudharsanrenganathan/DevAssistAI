@@ -27,9 +27,9 @@ services:
       - key: AI_PROVIDER_DAILY_TOKENS
         value: "200000"
       - key: AI_EMERGENCY_RESERVE_TOKENS
-        value: "20000"
+        value: "10000"
       - key: AI_USER_DAILY_TOKENS
-        value: "90000"
+        value: "190000"
       # ---- Secret AI RAG (pgvector semantic retrieval) ----
       # Embeddings via the Supabase gte-small edge function (supabase/functions/embed);
       # no ML libraries run here. Set RAG_MODE=fulltext to disable retrieval.
