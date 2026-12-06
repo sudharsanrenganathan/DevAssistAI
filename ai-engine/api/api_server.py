@@ -133,7 +133,7 @@ def build_optimization_hint(patterns):
 @app.post("/global-ai")
 async def global_ai(request: AIRequest):
     session_key = str(request.session_id) if request.session_id else "default"
-    print(f"🌍 Global AI | Session: {session_key} | Q: {request.question}")
+    print(f"🌍 Global AI | email={repr(request.user_email)} | Session: {session_key} | Q: {request.question[:60]}")
 
     # In-memory per-chat history (thread-safe)
     with global_history_lock:
@@ -190,6 +190,7 @@ User: {request.question}"""
         dna_context = await _rtp(
             _fetch_dna_context, request.user_email or "", request.question or ""
         )
+        print(f"🔑 DNA for global_ai: email={repr(request.user_email)}, dna_len={len(dna_context) if dna_context else 0}")
         answer = global_chat(
             full_prompt,
             request.file_text,
