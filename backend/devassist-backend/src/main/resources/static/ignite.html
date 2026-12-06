@@ -271,6 +271,7 @@ body[data-state="workspace"] #workspaceScreen { display: flex; }
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="auth-guard.js"></script>
+<script src="context-dna.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 'use strict';
@@ -895,6 +896,9 @@ function finishGeneration() {
   queueSaveProject({ status: 'complete' });
   loadProjects();
   showToast(`${FEATURE.NAME} finished your project 🎉`, 'success');
+  emitDnaEvent('ignite', 'project_complete', `Generated ${total}-file project: ${state.plan.project.name}`, {
+    project_name: state.plan.project.name, file_count: total, duration_s: seconds
+  });
 }
 
 function failPlanStep(buildMsg, message, onBack) {

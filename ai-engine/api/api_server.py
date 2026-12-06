@@ -943,3 +943,17 @@ async def get_dna_think(user_email: str = "", feature: str = "", query: str = ""
     except Exception as e:
         print(f"⚠ get_dna_think ERROR (non-critical): {e}")
         return {"steps": ["Thinking...", "Building personalized response..."]}
+
+
+@app.get("/context-dna/stats")
+async def get_dna_stats(user_email: str = ""):
+    """Return per-feature event counts for the personalization dashboard."""
+    if not user_email:
+        return {}
+    try:
+        from context_dna.store import get_feature_stats
+        from fastapi.concurrency import run_in_threadpool
+        return await run_in_threadpool(get_feature_stats, user_email)
+    except Exception as e:
+        print(f"⚠ get_dna_stats ERROR: {e}")
+        return {}

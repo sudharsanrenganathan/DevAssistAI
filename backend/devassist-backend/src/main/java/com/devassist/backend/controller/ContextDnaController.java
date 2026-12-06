@@ -98,6 +98,20 @@ public class ContextDnaController {
         }
     }
 
+    /** Return per-feature event counts for the personalization activity grid. */
+    @GetMapping("/stats")
+    public ResponseEntity<?> getStats(Authentication auth) {
+        try {
+            URI uri = UriComponentsBuilder.fromHttpUrl(aiEngineUrl + "/context-dna/stats")
+                    .queryParam("user_email", auth.getName())
+                    .build().toUri();
+            ResponseEntity<Map> resp = restTemplate.getForEntity(uri, Map.class);
+            return ResponseEntity.ok(resp.getBody() != null ? resp.getBody() : Map.of());
+        } catch (Exception e) {
+            return ResponseEntity.ok(Map.of());
+        }
+    }
+
     /** Record a Context DNA event emitted by any feature. */
     @PostMapping("/event")
     public ResponseEntity<?> recordEvent(@RequestBody Map<String, Object> body,

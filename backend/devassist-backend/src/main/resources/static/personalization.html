@@ -287,11 +287,9 @@ async function loadProfile() {
 
 async function loadActivity() {
   try {
-    const r = await authFetch('/api/context-dna/think?feature=&query=');
-    // We use the /think endpoint's stats data indirectly — the backend
-    // doesn't expose raw stats yet. Use event endpoint metadata instead.
-    // For now, show placeholder cards per feature.
-    renderActivityGrid({});
+    const r = await authFetch('/api/context-dna/stats');
+    const stats = r.ok ? await r.json() : {};
+    renderActivityGrid(stats);
   } catch (_) {
     renderActivityGrid({});
   }

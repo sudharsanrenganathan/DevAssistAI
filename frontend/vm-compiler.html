@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="auth-guard.js"></script>
+<script src="context-dna.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', async () => {
     await requireAuth();
@@ -871,6 +872,10 @@ function renderSubmitResult(data) {
 
     document.getElementById("resultsTitle").textContent = data.verdict;
     document.getElementById("resultsIcon").textContent = data.verdict === "Accepted" ? "✅" : "❌";
+
+    emitDnaEvent('voidmain', 'submission', `${data.verdict} on question`, {
+      verdict: data.verdict, passed: data.passed, total: data.total
+    });
 
     let html = `
         <div class="verdict-banner ${bannerClass}">
