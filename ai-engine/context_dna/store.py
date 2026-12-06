@@ -7,6 +7,7 @@ vector literals as strings so the pure-Python pgvector package is not needed.
 """
 import os
 import json
+import urllib.parse
 
 import psycopg2
 from psycopg2.extras import Json
@@ -16,6 +17,33 @@ def _connect():
     return psycopg2.connect(os.getenv("DATABASE_URL"))
 
 
+def _norm(email: str) -> str:
+    """Normalize URL-encoded emails — %40 → @ so both paths use the same key."""
+    return urllib.parse.unquote(email or "").lower().strip()
+
+
+def fix_encoded_emails() -> None:
+    """One-time migration: rewrite any rows where @ was stored as %40."""
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE user_context_dna SET user_email = replace(user_email, %s, %s)"
+                " WHERE position(%s IN user_email) > 0",
+                ('%40', '@', '%40')
+            )
+            cur.execute(
+                "UPDATE context_dna_events SET user_email = replace(user_email, %s, %s)"
+                " WHERE position(%s IN user_email) > 0",
+                ('%40', '@', '%40')
+            )
+        conn.commit()
+    except Exception as e:
+        print(f"⚠ Email migration skipped: {e}")
+    finally:
+        conn.close()
+
+
 def _vector_literal(vec) -> str:
     return "[" + ",".join(f"{float(x):.8f}" for x in vec) + "]"
 
@@ -23,6 +51,7 @@ def _vector_literal(vec) -> str:
 # ─── Profile ───────────────────────────────────────────────────────────────
 
 def upsert_profile(user_email: str, data: dict) -> None:
+    user_email = _norm(user_email)
     conn = _connect()
     try:
         with conn.cursor() as cur:
@@ -56,6 +85,7 @@ def upsert_profile(user_email: str, data: dict) -> None:
 
 
 def get_profile(user_email: str) -> dict | None:
+    user_email = _norm(user_email)
     conn = _connect()
     try:
         with conn.cursor() as cur:
@@ -81,6 +111,7 @@ def get_profile(user_email: str) -> dict | None:
 
 def record_event(user_email: str, feature: str, event_type: str,
                  summary: str, metadata: dict, embedding=None) -> None:
+    user_email = _norm(user_email)
     conn = _connect()
     try:
         with conn.cursor() as cur:
@@ -103,6 +134,7 @@ def record_event(user_email: str, feature: str, event_type: str,
 
 
 def get_recent_events(user_email: str, feature: str = None, limit: int = 20) -> list[dict]:
+    user_email = _norm(user_email)
     conn = _connect()
     try:
         with conn.cursor() as cur:
@@ -129,6 +161,7 @@ def get_recent_events(user_email: str, feature: str = None, limit: int = 20) -> 
 
 def retrieve_relevant_events(user_email: str, query_embedding, k: int = 8) -> list[dict]:
     """Semantic search over past events — most relevant experiences for the current query."""
+    user_email = _norm(user_email)
     vec = _vector_literal(query_embedding)
     conn = _connect()
     try:
@@ -148,6 +181,7 @@ def retrieve_relevant_events(user_email: str, query_embedding, k: int = 8) -> li
 
 def get_feature_stats(user_email: str) -> dict:
     """Count events per feature — used to build thinking steps."""
+    user_email = _norm(user_email)
     conn = _connect()
     try:
         with conn.cursor() as cur:

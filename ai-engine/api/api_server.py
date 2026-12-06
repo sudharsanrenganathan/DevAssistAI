@@ -38,6 +38,14 @@ app.add_middleware(
 UPLOAD_DIR = "uploads"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
+# One-time migration: normalize any emails stored with URL-encoded @ (%40 → @)
+try:
+    from context_dna.store import fix_encoded_emails
+    fix_encoded_emails()
+    print("✅ DNA email migration complete")
+except Exception as _dna_exc:
+    print(f"⚠ DNA email migration skipped: {_dna_exc}")
+
 # ========================= RAG (Secret AI) CONFIG =========================
 # pgvector semantic retrieval with a full-text fallback. Set RAG_MODE=fulltext
 # to disable retrieval entirely (instant rollback, no redeploy logic change).

@@ -10,7 +10,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
 
+import java.net.URI;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -36,9 +38,10 @@ public class ContextDnaController {
     @GetMapping("/profile")
     public ResponseEntity<?> getProfile(Authentication auth) {
         try {
-            String url = aiEngineUrl + "/context-dna/profile?user_email="
-                    + encode(auth.getName());
-            ResponseEntity<Map> resp = restTemplate.getForEntity(url, Map.class);
+            URI uri = UriComponentsBuilder.fromHttpUrl(aiEngineUrl + "/context-dna/profile")
+                    .queryParam("user_email", auth.getName())
+                    .build().toUri();
+            ResponseEntity<Map> resp = restTemplate.getForEntity(uri, Map.class);
             return ResponseEntity.ok(resp.getBody());
         } catch (Exception e) {
             return ResponseEntity.status(500).body(Map.of("error", e.getMessage()));
@@ -50,8 +53,9 @@ public class ContextDnaController {
     public ResponseEntity<?> putProfile(@RequestBody ContextDnaRequest body,
                                         Authentication auth) {
         try {
-            String url = aiEngineUrl + "/context-dna/profile?user_email="
-                    + encode(auth.getName());
+            URI uri = UriComponentsBuilder.fromHttpUrl(aiEngineUrl + "/context-dna/profile")
+                    .queryParam("user_email", auth.getName())
+                    .build().toUri();
 
             Map<String, Object> payload = new HashMap<>();
             if (body.displayName()      != null) payload.put("display_name",      body.displayName());
@@ -65,7 +69,7 @@ public class ContextDnaController {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
-            ResponseEntity<Map> resp = restTemplate.exchange(url, HttpMethod.PUT, entity, Map.class);
+            ResponseEntity<Map> resp = restTemplate.exchange(uri, HttpMethod.PUT, entity, Map.class);
             return ResponseEntity.ok(resp.getBody());
         } catch (Exception e) {
             return ResponseEntity.status(500).body(Map.of("error", e.getMessage()));
@@ -81,11 +85,12 @@ public class ContextDnaController {
                                    @RequestParam(defaultValue = "") String query,
                                    Authentication auth) {
         try {
-            String url = aiEngineUrl + "/context-dna/think"
-                    + "?user_email=" + encode(auth.getName())
-                    + "&feature=" + encode(feature)
-                    + "&query="   + encode(query);
-            ResponseEntity<Map> resp = restTemplate.getForEntity(url, Map.class);
+            URI uri = UriComponentsBuilder.fromHttpUrl(aiEngineUrl + "/context-dna/think")
+                    .queryParam("user_email", auth.getName())
+                    .queryParam("feature", feature)
+                    .queryParam("query", query)
+                    .build().toUri();
+            ResponseEntity<Map> resp = restTemplate.getForEntity(uri, Map.class);
             return ResponseEntity.ok(resp.getBody());
         } catch (Exception e) {
             return ResponseEntity.ok(Map.of("steps",
@@ -109,15 +114,6 @@ public class ContextDnaController {
             return ResponseEntity.ok(resp.getBody());
         } catch (Exception e) {
             return ResponseEntity.status(500).body(Map.of("error", e.getMessage()));
-        }
-    }
-
-    private static String encode(String value) {
-        try {
-            return java.net.URLEncoder.encode(value == null ? "" : value,
-                    java.nio.charset.StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            return "";
         }
     }
 }
