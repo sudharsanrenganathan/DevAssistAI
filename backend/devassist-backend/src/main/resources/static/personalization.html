@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Context DNA — DevAssist AI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="auth-guard.js"></script>
+<script src="context-dna.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --teal:#06f5cd;--purple:#7c3aed;--bg:#0a0a0a;
+  --txt:#e2e8f0;--mut:#94a3b8;--dim:#64748b;--faint:#475569;
+  --line:rgba(255,255,255,0.08);--glass:rgba(255,255,255,0.03);
+  --dna:#c084fc;--dna-bg:rgba(124,58,237,0.08);--dna-border:rgba(124,58,237,0.3);
+}
+body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);
+  background-image:radial-gradient(rgba(255,255,255,0.08) 1px,transparent 1px);
+  background-size:20px 20px;color:#fff;min-height:100vh;}
+
+/* ── Topbar ── */
+.topbar{height:56px;display:flex;align-items:center;padding:0 24px;gap:16px;
+  background:rgba(10,10,10,0.9);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10;}
+.logo{font-weight:800;font-size:16px;cursor:pointer;display:flex;align-items:center;gap:10px;}
+.logo img{width:36px;height:36px;object-fit:contain;filter:drop-shadow(0 0 6px rgba(6,245,205,0.4));}
+.crumb{color:var(--dim);font-size:13px;}
+.dna-pill{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dna);
+  background:var(--dna-bg);border:1px solid var(--dna-border);
+  padding:5px 12px;border-radius:20px;margin-left:auto;}
+.dna-dot{width:7px;height:7px;border-radius:50%;background:var(--dna);box-shadow:0 0 6px var(--dna);}
+.back-btn{background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);
+  color:#cbd5e1;border-radius:8px;cursor:pointer;padding:7px 14px;font-size:13px;
+  display:flex;align-items:center;gap:6px;}
+.back-btn:hover{background:rgba(255,255,255,0.1);}
+
+/* ── Page Layout ── */
+.page{max-width:860px;margin:0 auto;padding:32px 24px 80px;}
+.page-title{font-size:28px;font-weight:800;margin-bottom:6px;}
+.page-sub{color:var(--mut);font-size:14px;margin-bottom:36px;line-height:1.5;}
+.section{margin-bottom:28px;}
+.section-head{display:flex;align-items:center;gap:10px;margin-bottom:14px;}
+.section-title{font-size:14px;font-weight:700;letter-spacing:0.5px;}
+.section-badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:20px;
+  background:var(--dna-bg);color:var(--dna);border:1px solid var(--dna-border);}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:22px 24px;}
+
+/* ── Toggle ── */
+.toggle-row{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;}
+.toggle-info{flex:1;}
+.toggle-info .tit{font-size:14px;font-weight:600;margin-bottom:4px;}
+.toggle-info .sub{font-size:13px;color:var(--mut);}
+.switch{position:relative;width:44px;height:24px;flex-shrink:0;}
+.switch input{opacity:0;width:0;height:0;}
+.slider{position:absolute;inset:0;background:#1e293b;border-radius:24px;cursor:pointer;transition:.3s;}
+.slider::before{content:'';position:absolute;width:18px;height:18px;left:3px;top:3px;
+  background:#64748b;border-radius:50%;transition:.3s;}
+input:checked+.slider{background:linear-gradient(135deg,var(--teal),var(--purple));}
+input:checked+.slider::before{background:#0a0a0a;transform:translateX(20px);}
+
+/* ── Form fields ── */
+.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+@media(max-width:600px){.field-grid{grid-template-columns:1fr;}}
+.field{display:flex;flex-direction:column;gap:6px;}
+.field label{font-size:12px;font-weight:600;color:var(--mut);letter-spacing:0.3px;}
+.field input,.field select,.field textarea{
+  background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);
+  color:var(--txt);border-radius:9px;padding:10px 13px;font-family:inherit;font-size:13px;
+  outline:none;transition:border-color .2s;resize:vertical;}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:rgba(6,245,205,0.4);}
+.field input::placeholder,.field textarea::placeholder{color:var(--faint);}
+.field select option{background:#16181d;}
+.field-full{grid-column:1/-1;}
+.field-hint{font-size:11px;color:var(--faint);margin-top:2px;}
+
+/* ── Resume area ── */
+.resume-wrap{display:flex;flex-direction:column;gap:10px;}
+.resume-actions{display:flex;gap:10px;flex-wrap:wrap;}
+.resume-upload-btn{display:flex;align-items:center;gap:6px;padding:9px 16px;font-size:13px;
+  background:var(--dna-bg);border:1px solid var(--dna-border);color:var(--dna);
+  border-radius:9px;cursor:pointer;transition:.15s;}
+.resume-upload-btn:hover{background:rgba(124,58,237,0.18);}
+
+/* ── Activity feed ── */
+.activity-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;}
+.feat-card{background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:16px;}
+.feat-card .fc-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
+.feat-icon{font-size:18px;}
+.feat-name{font-size:13px;font-weight:700;}
+.feat-count{font-size:12px;color:var(--mut);margin-left:auto;}
+.feat-last{font-size:12px;color:var(--dim);}
+
+/* ── Save bar ── */
+.save-bar{position:fixed;bottom:0;left:0;right:0;padding:14px 24px;
+  background:rgba(10,10,10,0.95);border-top:1px solid var(--line);
+  display:flex;align-items:center;gap:14px;z-index:20;}
+.save-hint{font-size:13px;color:var(--mut);flex:1;}
+.save-btn{background:linear-gradient(135deg,var(--teal),var(--purple));color:#0a0a0a;
+  font-weight:700;border:none;border-radius:9px;cursor:pointer;padding:11px 28px;font-size:14px;}
+.save-btn:hover{filter:brightness(1.1);}
+.save-btn:disabled{opacity:0.5;cursor:not-allowed;}
+.save-status{font-size:13px;color:#4ade80;}
+
+/* ── Danger zone ── */
+.danger-btn{background:rgba(248,113,113,0.1);border:1px solid rgba(248,113,113,0.3);
+  color:#f87171;border-radius:9px;cursor:pointer;padding:9px 18px;font-size:13px;}
+.danger-btn:hover{background:rgba(248,113,113,0.2);}
+
+/* ── Toast ── */
+.toast-wrap{position:fixed;bottom:80px;right:24px;display:flex;flex-direction:column;gap:8px;z-index:100;}
+.toast{background:#1e293b;border:1px solid rgba(255,255,255,0.15);color:var(--txt);
+  padding:10px 16px;border-radius:10px;font-size:13px;animation:toastIn .25s ease;max-width:300px;}
+@keyframes toastIn{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="logo" onclick="window.location.href='dashboard.html'">
+    <img src="img/logo.png" alt="logo">
+    <span>DevAssist AI</span>
+  </div>
+  <span class="crumb">/ Context DNA</span>
+  <div class="dna-pill"><div class="dna-dot"></div>Personalization</div>
+  <button class="back-btn" onclick="window.location.href='dashboard.html'">← Dashboard</button>
+</div>
+
+<div class="page">
+  <div class="page-title">Context DNA</div>
+  <div class="page-sub">
+    Your personal memory that makes every DevAssist feature smarter. Circuit, Global AI, Secret AI
+    and all other features read this profile to give you answers tailored specifically to you.
+    Edit anything here at any time.
+  </div>
+
+  <!-- Personalization toggle -->
+  <div class="section">
+    <div class="card">
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <div class="tit">Context DNA Personalization</div>
+          <div class="sub">When on, every AI response is personalized using your profile, resume, and activity history. Turn off for anonymous mode.</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="personalizationToggle" checked onchange="onToggle()">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile -->
+  <div class="section">
+    <div class="section-head">
+      <div class="section-title">YOUR PROFILE</div>
+      <div class="section-badge">Context DNA</div>
+    </div>
+    <div class="card">
+      <div class="field-grid">
+        <div class="field">
+          <label>Display Name</label>
+          <input id="fName" type="text" placeholder="e.g. Sudharsan">
+        </div>
+        <div class="field">
+          <label>Current Role / Status</label>
+          <input id="fRole" type="text" placeholder="e.g. CSE final year student">
+        </div>
+        <div class="field field-full">
+          <label>Your Goal</label>
+          <input id="fGoal" type="text" placeholder="e.g. Become a senior AI developer, crack FAANG">
+          <div class="field-hint">Circuit will tailor roadmaps to this. Global AI will keep this in mind.</div>
+        </div>
+        <div class="field">
+          <label>Skill Level</label>
+          <select id="fSkill">
+            <option value="">Select level</option>
+            <option value="beginner">Beginner</option>
+            <option value="intermediate">Intermediate</option>
+            <option value="advanced">Advanced</option>
+            <option value="expert">Expert</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Tech Stack</label>
+          <input id="fStack" type="text" placeholder="e.g. Python, React, SQL, Java">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Resume -->
+  <div class="section">
+    <div class="section-head">
+      <div class="section-title">RESUME</div>
+      <div class="section-badge">Editable anytime</div>
+    </div>
+    <div class="card">
+      <div class="resume-wrap">
+        <div class="resume-actions">
+          <label class="resume-upload-btn" for="resumeFileInput">
+            📄 Upload PDF / paste text
+            <input id="resumeFileInput" type="file" accept=".pdf,.txt" style="display:none" onchange="onResumeFile(this)">
+          </label>
+        </div>
+        <div class="field">
+          <label>Resume Text (editable)</label>
+          <textarea id="fResume" rows="8" placeholder="Paste your resume text here, or upload a PDF above. This text is what the AI reads — you can edit, trim, or update it at any time."></textarea>
+          <div class="field-hint">Only the text version is stored and read by the AI. PDF upload extracts text automatically.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Activity feed -->
+  <div class="section" id="activitySection">
+    <div class="section-head">
+      <div class="section-title">ACTIVITY IN YOUR DNA</div>
+      <div class="section-badge">Auto-collected</div>
+    </div>
+    <div class="activity-grid" id="activityGrid">
+      <div style="color:var(--mut);font-size:13px;">Loading activity...</div>
+    </div>
+  </div>
+
+  <!-- Danger zone -->
+  <div class="section">
+    <div class="section-head">
+      <div class="section-title">DANGER ZONE</div>
+    </div>
+    <div class="card" style="border-color:rgba(248,113,113,0.2);">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div>
+          <div style="font-size:14px;font-weight:600;margin-bottom:4px;">Clear Context DNA History</div>
+          <div style="font-size:13px;color:var(--mut);">Removes all activity events. Your profile stays intact.</div>
+        </div>
+        <button class="danger-btn" onclick="clearHistory()">Clear Activity History</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Save bar -->
+<div class="save-bar">
+  <div class="save-hint">Changes are not saved until you click Save.</div>
+  <span class="save-status" id="saveStatus" style="display:none">✓ Saved</span>
+  <button class="save-btn" id="saveBtn" onclick="saveProfile()">Save Context DNA</button>
+</div>
+
+<!-- Toast container -->
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const session = await requireAuth();
+  if (!session) return;
+  loadProfile();
+  loadActivity();
+});
+
+async function loadProfile() {
+  try {
+    const profile = await getDnaProfile();
+    if (!profile) return;
+    if (profile.display_name)   document.getElementById('fName').value  = profile.display_name;
+    if (profile.role)           document.getElementById('fRole').value  = profile.role;
+    if (profile.goal)           document.getElementById('fGoal').value  = profile.goal;
+    if (profile.skill_level)    document.getElementById('fSkill').value = profile.skill_level;
+    if (profile.tech_stack)     document.getElementById('fStack').value = profile.tech_stack;
+    if (profile.resume_text)    document.getElementById('fResume').value = profile.resume_text;
+    const tog = document.getElementById('personalizationToggle');
+    tog.checked = profile.personalization_on !== false;
+  } catch (e) {
+    console.warn('Could not load profile:', e);
+  }
+}
+
+async function loadActivity() {
+  try {
+    const r = await authFetch('/api/context-dna/think?feature=&query=');
+    // We use the /think endpoint's stats data indirectly — the backend
+    // doesn't expose raw stats yet. Use event endpoint metadata instead.
+    // For now, show placeholder cards per feature.
+    renderActivityGrid({});
+  } catch (_) {
+    renderActivityGrid({});
+  }
+}
+
+const FEATURES = [
+  { key: 'circuit',      icon: '⚡', label: 'Circuit' },
+  { key: 'global_chat',  icon: '🌍', label: 'Global AI' },
+  { key: 'secret_ai',    icon: '🔒', label: 'Secret AI' },
+  { key: 'voidmain',     icon: '💻', label: 'VoidMain' },
+  { key: 'ignite',       icon: '🚀', label: 'Ignite' },
+  { key: 'code_analyzer',icon: '🔍', label: 'Code Analyzer' },
+];
+
+function renderActivityGrid(stats) {
+  var grid = document.getElementById('activityGrid');
+  grid.innerHTML = FEATURES.map(function(f) {
+    var cnt = stats[f.key] || 0;
+    return '<div class="feat-card">' +
+      '<div class="fc-head">' +
+        '<span class="feat-icon">' + f.icon + '</span>' +
+        '<span class="feat-name">' + f.label + '</span>' +
+        '<span class="feat-count">' + (cnt > 0 ? cnt + ' events' : '—') + '</span>' +
+      '</div>' +
+      '<div class="feat-last">' + (cnt > 0 ? 'Activity stored in DNA' : 'No activity yet') + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function onToggle() {
+  // Visual feedback only — saved on Save button click
+}
+
+async function onResumeFile(input) {
+  var file = input.files[0];
+  if (!file) return;
+  if (file.type === 'text/plain') {
+    var text = await file.text();
+    document.getElementById('fResume').value = text;
+    toast('Resume text loaded');
+    return;
+  }
+  // PDF: send to backend for text extraction
+  toast('Extracting resume text...');
+  try {
+    var fd = new FormData();
+    fd.append('file', file);
+    // Use the existing upload endpoint and extract text client-side via FileReader
+    // For now, inform user to paste manually if PDF extraction isn't wired
+    toast('PDF detected — text extraction coming soon. Please paste text manually for now.');
+  } catch (e) {
+    toast('Could not read file: ' + e.message);
+  }
+}
+
+async function saveProfile() {
+  var btn = document.getElementById('saveBtn');
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+  try {
+    var payload = {
+      display_name:       document.getElementById('fName').value.trim() || null,
+      role:               document.getElementById('fRole').value.trim() || null,
+      goal:               document.getElementById('fGoal').value.trim() || null,
+      skill_level:        document.getElementById('fSkill').value || null,
+      tech_stack:         document.getElementById('fStack').value.trim() || null,
+      resume_text:        document.getElementById('fResume').value.trim() || null,
+      personalization_on: document.getElementById('personalizationToggle').checked,
+    };
+    // Remove null keys
+    Object.keys(payload).forEach(function(k){ if (payload[k] === null) delete payload[k]; });
+    payload.personalization_on = document.getElementById('personalizationToggle').checked;
+    await saveDnaProfile(payload);
+    var status = document.getElementById('saveStatus');
+    status.style.display = '';
+    setTimeout(function(){ status.style.display = 'none'; }, 3000);
+    toast('Context DNA saved ✓');
+  } catch (e) {
+    toast('Save failed: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save Context DNA';
+  }
+}
+
+async function clearHistory() {
+  if (!confirm('This will remove all activity events from your Context DNA. Your profile stays. Continue?')) return;
+  toast('Clear history coming soon — contact support to request a full reset.');
+}
+
+function toast(msg) {
+  var wrap = document.getElementById('toastWrap');
+  var t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  wrap.appendChild(t);
+  setTimeout(function(){ t.remove(); }, 3500);
+}
+</script>
+</body>
+</html>

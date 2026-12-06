@@ -4,8 +4,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DevAssist AI Dashboard</title>
+    <link rel="icon" type="image/png" href="img/favicon.png">
+    <link rel="shortcut icon" type="image/x-icon" href="favicon.ico">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="auth-guard.js"></script>
+    <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+        const session = await requireAuth();
+        if (session) {
+            // Logic to handle user-specific dashboard data can go here
+            console.log("Authenticated user:", session.user.email);
+        }
+    });
+    </script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { 
@@ -527,6 +540,9 @@
             <a href="circuit.html" class="nav-link">
                 <span class="nav-icon">🔌</span><span>Circuit</span>
             </a>
+            <a href="personalization.html" class="nav-link" style="border:1px solid rgba(124,58,237,0.3);background:rgba(124,58,237,0.07);">
+                <span class="nav-icon">🧬</span><span style="color:#c084fc;">Context DNA</span>
+            </a>
         </div>
 
         <!-- RECENTS SECTION -->
@@ -553,6 +569,7 @@
                     <div class="acct-bar"><div id="acctTokBar"></div></div>
                 </div>
                 <div class="acct-links">
+                    <div class="menu-item" onclick="window.location.href='personalization.html'" style="color:#c084fc;"><span class="emoji">🧬</span> Context DNA</div>
                     <div class="menu-item" onclick="window.location.href='circuit.html'"><span class="emoji">🔌</span> My Circuits</div>
                     <div class="menu-item" onclick="window.location.href='ignite.html'"><span class="emoji">🔥</span> My Ignite Projects</div>
                     <div class="menu-item" onclick="window.location.href='local-ai.html'"><span class="emoji">🚀</span> Offline Studio</div>
@@ -1004,8 +1021,7 @@
         </div>
     </div>
 
-    <!-- Auth Guard & Scripts -->
-    <script src="auth-guard.js"></script>
+    <!-- Scripts (auth-guard.js is already loaded in <head>) -->
     <script>
         document.addEventListener("DOMContentLoaded", () => {
             applyMotionPref(true);   // apply saved reduce-motion before wires animate
@@ -1362,7 +1378,7 @@
             if (userId === "null") userId = "Guest";
 
             try {
-                await fetch("/api/activity/log", {
+                await fetch(`${BACKEND_URL}/api/activity/log`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ userId, toolName, pageUrl, icon })
@@ -1377,7 +1393,7 @@
             if (userId === "null") userId = "Guest";
 
             try {
-                const res = await fetch(`/api/activity/recent/${userId}`);
+                const res = await fetch(`${BACKEND_URL}/api/activity/recent/${userId}`);
                 const data = await res.json();
                 const container = document.getElementById("recentActivityContainer");
                 const listSection = document.getElementById("recentList");

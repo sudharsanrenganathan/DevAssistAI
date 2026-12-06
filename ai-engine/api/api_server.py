@@ -186,18 +186,29 @@ User: {request.question}"""
 
     try:
         from services.global_ai import global_chat
+        from fastapi.concurrency import run_in_threadpool as _rtp
+        dna_context = await _rtp(
+            _fetch_dna_context, request.user_email or "", request.question or ""
+        )
         answer = global_chat(
             full_prompt,
             request.file_text,
             request.has_file,
             request.model,
-            user_email=request.user_email or ""
+            user_email=request.user_email or "",
+            dna_context=dna_context,
         )
 
-        # Save to in-memory history (thread-safe)
         with global_history_lock:
             history.append({"q": request.question, "a": answer})
         print(f"✅ Global history saved. New length: {len(history)}")
+
+        if request.user_email:
+            _emit_dna_event(
+                request.user_email, "global_chat", "asked",
+                f"Asked Global AI: {request.question[:80]}",
+                {"question": request.question[:200]}
+            )
 
         # Also save to DB for persistence
         try:
@@ -763,11 +774,27 @@ class CircuitAskRequest(BaseModel):
 @app.post("/circuit/ask")
 async def circuit_ask(request: CircuitAskRequest):
     from fastapi.concurrency import run_in_threadpool
+    from fastapi import BackgroundTasks
     from services.circuit import CircuitError, create_circuit
     try:
-        return await run_in_threadpool(create_circuit, request.prompt,
-                                       request.user_email or "",
-                                       request.context or "")
+        dna_context = await run_in_threadpool(
+            _fetch_dna_context, request.user_email or "", request.prompt or ""
+        )
+        result = await run_in_threadpool(
+            create_circuit,
+            request.prompt,
+            request.user_email or "",
+            request.context or "",
+            dna_context,
+        )
+        if result.get("status") == "ok" and request.user_email:
+            title = (result.get("circuit") or {}).get("title", request.prompt[:60])
+            await run_in_threadpool(
+                _emit_dna_event,
+                request.user_email, "circuit", "asked",
+                f"Asked Circuit: {title}", {"prompt": request.prompt[:200]}
+            )
+        return result
     except QuotaExceededError as e:
         return quota_response(e)
     except CircuitError as e:
@@ -776,3 +803,132 @@ async def circuit_ask(request: CircuitAskRequest):
             "status": "error",
             "message": "I couldn't draw that circuit. Please try rephrasing your question."
         })
+
+
+# ========================= CONTEXT DNA =========================
+
+def _fetch_dna_context(user_email: str, query: str = "") -> str:
+    """Fetch user's Context DNA and build an LLM injection string. Fails silently."""
+    if not user_email:
+        return ""
+    try:
+        from context_dna.store import get_profile, retrieve_relevant_events, get_recent_events
+        from context_dna.service import build_dna_context
+
+        profile = get_profile(user_email)
+        if profile and not profile.get("personalization_on", True):
+            return ""
+
+        relevant_events: list[dict] = []
+        if query:
+            try:
+                from core.embeddings import embed_query
+                qvec = embed_query(query)
+                relevant_events = retrieve_relevant_events(user_email, qvec, k=8)
+            except Exception:
+                relevant_events = get_recent_events(user_email, limit=10)
+        else:
+            relevant_events = get_recent_events(user_email, limit=10)
+
+        return build_dna_context(profile, relevant_events)
+    except Exception as e:
+        print(f"⚠ DNA context fetch failed (non-critical): {e}")
+        return ""
+
+
+def _emit_dna_event(user_email: str, feature: str, event_type: str,
+                    summary: str, metadata: dict) -> None:
+    """Record a Context DNA event with optional embedding. Fire-and-forget."""
+    if not user_email:
+        return
+    try:
+        from context_dna.store import record_event
+        embedding = None
+        try:
+            from core.embeddings import embed_query
+            embedding = embed_query(summary)
+        except Exception:
+            pass
+        record_event(user_email, feature, event_type, summary, metadata, embedding)
+    except Exception as e:
+        print(f"⚠ DNA event record failed (non-critical): {e}")
+
+
+class ContextDnaProfileRequest(BaseModel):
+    display_name: Optional[str] = None
+    role: Optional[str] = None
+    goal: Optional[str] = None
+    skill_level: Optional[str] = None
+    tech_stack: Optional[str] = None
+    resume_text: Optional[str] = None
+    personalization_on: Optional[bool] = None
+
+
+class ContextDnaEventRequest(BaseModel):
+    user_email: str
+    feature: str
+    event_type: str
+    summary: str
+    metadata: Optional[dict] = {}
+    embed: Optional[bool] = True
+
+
+@app.get("/context-dna/profile")
+async def get_dna_profile(user_email: str = ""):
+    if not user_email:
+        return JSONResponse(status_code=400, content={"error": "user_email required"})
+    try:
+        from context_dna.store import get_profile
+        return get_profile(user_email) or {}
+    except Exception as e:
+        print(f"❌ get_dna_profile ERROR: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.put("/context-dna/profile")
+async def put_dna_profile(request: ContextDnaProfileRequest, user_email: str = ""):
+    if not user_email:
+        return JSONResponse(status_code=400, content={"error": "user_email required"})
+    try:
+        from context_dna.store import upsert_profile
+        payload = {k: v for k, v in request.dict().items() if v is not None}
+        await __import__("asyncio").get_event_loop().run_in_executor(
+            None, upsert_profile, user_email, payload
+        )
+        return {"status": "ok"}
+    except Exception as e:
+        print(f"❌ put_dna_profile ERROR: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.post("/context-dna/event")
+async def post_dna_event(request: ContextDnaEventRequest):
+    from fastapi.concurrency import run_in_threadpool
+    try:
+        await run_in_threadpool(
+            _emit_dna_event,
+            request.user_email, request.feature, request.event_type,
+            request.summary, request.metadata or {}
+        )
+        return {"status": "ok"}
+    except Exception as e:
+        print(f"❌ post_dna_event ERROR: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.get("/context-dna/think")
+async def get_dna_think(user_email: str = "", feature: str = "", query: str = ""):
+    """Return a thinking-step list built from the user's real Context DNA.
+    The frontend animates through these while waiting for the main LLM call."""
+    try:
+        from context_dna.store import get_profile, get_feature_stats
+        from context_dna.service import build_thinking_steps
+        from fastapi.concurrency import run_in_threadpool
+
+        profile = await run_in_threadpool(get_profile, user_email) if user_email else None
+        stats = await run_in_threadpool(get_feature_stats, user_email) if user_email else {}
+        steps = build_thinking_steps(profile, stats, feature, query)
+        return {"steps": steps}
+    except Exception as e:
+        print(f"⚠ get_dna_think ERROR (non-critical): {e}")
+        return {"steps": ["Thinking...", "Building personalized response..."]}

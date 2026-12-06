@@ -296,11 +296,13 @@ def _validate_spec(payload: dict) -> dict:
     }
 
 
-def create_circuit(prompt: str, user_email: str = "", context: str = "") -> dict:
+def create_circuit(prompt: str, user_email: str = "", context: str = "",
+                   dna_context: str = "") -> dict:
     """Ask the LLM for a circuit spec. Returns {"status":"ok","circuit":{...}},
     an interview/needs_detail dict, or raises QuotaExceededError/CircuitError.
     context carries the session's recent conversation so follow-ups like
-    "I am in 5th standard" continue the ongoing topic."""
+    "I am in 5th standard" continue the ongoing topic.
+    dna_context is the user's Context DNA block for personalization."""
     cleaned = (prompt or "").strip()[:MAX_PROMPT_CHARS]
     if len(cleaned) < MIN_PROMPT_CHARS:
         return {"status": "needs_detail", "message": DEFAULT_DETAIL_MESSAGE}
@@ -310,10 +312,15 @@ def create_circuit(prompt: str, user_email: str = "", context: str = "") -> dict
         cleaned = (f"Conversation so far in this circuit session (oldest first):\n"
                    f"{context}\n\nNew request:\n{cleaned}")
 
+    # Prepend Context DNA to the system prompt so the model personalizes the answer
+    system = SYSTEM_PROMPT
+    if dna_context:
+        system = dna_context + "\n\n" + SYSTEM_PROMPT
+
     user_prompt = cleaned
     last_error: Exception = ValueError("circuit generation was never attempted")
     for _ in range(2):  # one retry with a fix-your-JSON reprompt
-        raw = _llm_generate(user_prompt, SYSTEM_PROMPT, user_email, COMPLETION_TOKENS)
+        raw = _llm_generate(user_prompt, system, user_email, COMPLETION_TOKENS)
         if raw and raw.startswith("⚠️"):
             # safe_generate's in-band failure sentinel — retrying here would
             # just repeat the 3 retries it already did.

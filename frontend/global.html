@@ -9,6 +9,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="auth-guard.js"></script>
+<script src="context-dna.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', async () => {
     const session = await requireAuth();
@@ -455,14 +456,19 @@ async function send() {
     // ADD USER MESSAGE
     add(questionToSend, "user");
     
-    // ADD LOADING STATE
+    // ADD LOADING STATE + Context DNA thinking animation
     const messagesContainer = document.getElementById("messages");
     const loadingDiv = document.createElement("div");
     loadingDiv.className = "msg bot loading";
     loadingDiv.innerHTML = `<div class="msg-wrapper"><div class="content">Thinking...</div></div>`;
     messagesContainer.appendChild(loadingDiv);
     messagesContainer.scrollTop = messagesContainer.scrollHeight;
-    
+    var t0 = Date.now();
+    var thinkHandle = null;
+    if (typeof startDnaThinking !== 'undefined') {
+      thinkHandle = await startDnaThinking('global_chat', q, messagesContainer);
+    }
+
     try {
         // Create chat if needed
         if (!currentChatId) {
@@ -535,9 +541,14 @@ async function send() {
 
         // REMOVE LOADING AND ADD RESPONSE WITH TYPING EFFECT
         loadingDiv.remove();
+        if (thinkHandle) thinkHandle.resolve(Math.round((Date.now() - t0) / 1000));
         refreshUsage();
         await addTyping(answer, "bot");
-        
+        if (typeof emitDnaEvent !== 'undefined') {
+          emitDnaEvent('global_chat', 'asked', 'Asked Global AI: ' + q.slice(0, 80),
+            { question: q.slice(0, 200) });
+        }
+
         // Save AI message
         const aiSave = await authFetch(`/api/global-chat/${activeChatId}/message`, {
             method: "POST",
@@ -549,10 +560,11 @@ async function send() {
             console.error("❌ AI message save failed:", aiSave.status);
         }
         
-    } catch (err) { 
+    } catch (err) {
         console.error("send() error:", err);
-        console.error("Attempted to reach:", BACKEND_URL); 
-        
+        console.error("Attempted to reach:", BACKEND_URL);
+        if (thinkHandle) thinkHandle.resolve(Math.round((Date.now() - t0) / 1000));
+
         // REMOVE LOADING AND SHOW ERROR
         loadingDiv.remove();
         add("Error occurred: " + err.message, "bot");

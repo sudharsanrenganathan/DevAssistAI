@@ -304,6 +304,7 @@ body{
   <div class="beta">BETA</div>
   <div class="meter" id="tokenMeter" style="display:none"
        title="Shared AI token pool used by everyone today (total pool across all users) — resets at midnight UTC">🔋 …</div>
+  <a href="personalization.html" class="dna-nav-badge" title="Manage Context DNA personalization">🧬 Context DNA</a>
   <div class="model-badge" style="margin-left:auto"><span class="dot-green"></span> GPT-OSS-120B · Groq</div>
   <div class="avatar" id="avatar">·</div>
 </div>
@@ -428,6 +429,7 @@ body{
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="auth-guard.js"></script>
+<script src="context-dna.js"></script>
 <script>
 /* ============================================================
    CIRCUIT — visual step-by-step answers on an infinite board.
@@ -783,6 +785,11 @@ async function ask(prompt, displayText){
   var context = buildContext();
   convo.push({ role: 'user', text: String(prompt).slice(0, 400) });
   startLoadingFrame();
+  var t0 = Date.now();
+  var thinkHandle = null;
+  if (typeof startDnaThinking !== 'undefined') {
+    thinkHandle = await startDnaThinking('circuit', prompt, $('chatScroll'));
+  }
   try {
     var res = await authFetch('/api/circuit/ask', {
       method: 'POST',
@@ -790,6 +797,7 @@ async function ask(prompt, displayText){
     });
     var data = null;
     try { data = await res.json(); } catch (e) { /* non-JSON body */ }
+    if (thinkHandle) thinkHandle.resolve(Math.round((Date.now() - t0) / 1000));
     refreshUsage();
     if (res.status === 429){ aiError(quotaMessage(data), true); return; }
     if (!res.ok || !data){ aiError('The AI engine had a problem drawing that circuit.', true); return; }
@@ -810,7 +818,12 @@ async function ask(prompt, displayText){
     mountCircuit(c, { autoplay: true });
     convo.push({ role: 'ai', text: 'drew "' + c.title + '": ' + plainText(c.intro).slice(0, 200) });
     scheduleSave();
+    if (typeof emitDnaEvent !== 'undefined') {
+      emitDnaEvent('circuit', 'asked', 'Asked Circuit: ' + (c.title || prompt.slice(0, 60)),
+        { prompt: prompt.slice(0, 200), viz_type: c.viz_type });
+    }
   } catch (e) {
+    if (thinkHandle) thinkHandle.resolve(Math.round((Date.now() - t0) / 1000));
     if (e && e.message === 'Not authenticated') return;
     aiError('Could not reach the server. Check your connection.', true);
   } finally {

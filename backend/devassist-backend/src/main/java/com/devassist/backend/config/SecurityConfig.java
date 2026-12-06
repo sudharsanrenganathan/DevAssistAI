@@ -53,7 +53,8 @@ public class SecurityConfig {
                     "/api/circuit/**",
                     "/ai/rag", "/ai/rag/**",
                     "/ai/ask/**",
-                    "/ai/analyze"
+                    "/ai/analyze",
+                    "/api/context-dna/**"
                 ).authenticated()
 
                 // ===== PUBLIC API ROUTES (no auth required) =====
