@@ -268,17 +268,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 async function loadProfile() {
   try {
     const profile = await getDnaProfile();
-    if (!profile) return;
-    if (profile.display_name)   document.getElementById('fName').value  = profile.display_name;
-    if (profile.role)           document.getElementById('fRole').value  = profile.role;
-    if (profile.goal)           document.getElementById('fGoal').value  = profile.goal;
-    if (profile.skill_level)    document.getElementById('fSkill').value = profile.skill_level;
-    if (profile.tech_stack)     document.getElementById('fStack').value = profile.tech_stack;
+    if (!profile || Object.keys(profile).length === 0) {
+      toast('No saved profile yet — fill in your details and hit Save');
+      return;
+    }
+    if (profile.display_name)   document.getElementById('fName').value   = profile.display_name;
+    if (profile.role)           document.getElementById('fRole').value   = profile.role;
+    if (profile.goal)           document.getElementById('fGoal').value   = profile.goal;
+    if (profile.skill_level)    document.getElementById('fSkill').value  = profile.skill_level;
+    if (profile.tech_stack)     document.getElementById('fStack').value  = profile.tech_stack;
     if (profile.resume_text)    document.getElementById('fResume').value = profile.resume_text;
-    const tog = document.getElementById('personalizationToggle');
-    tog.checked = profile.personalization_on !== false;
+    document.getElementById('personalizationToggle').checked = profile.personalization_on !== false;
   } catch (e) {
     console.warn('Could not load profile:', e);
+    toast('Could not load profile — AI engine may be waking up. Try refreshing in a moment.');
   }
 }
 
@@ -384,7 +387,12 @@ async function saveProfile() {
     // Remove null keys
     Object.keys(payload).forEach(function(k){ if (payload[k] === null) delete payload[k]; });
     payload.personalization_on = document.getElementById('personalizationToggle').checked;
-    await saveDnaProfile(payload);
+    var r = await saveDnaProfile(payload);
+    if (!r || !r.ok) {
+      var errText = '';
+      try { var e = await r.json(); errText = e.error || ''; } catch (_) {}
+      throw new Error(errText || ('HTTP ' + (r ? r.status : 'network error')));
+    }
     var status = document.getElementById('saveStatus');
     status.style.display = '';
     setTimeout(function(){ status.style.display = 'none'; }, 3000);

@@ -1,11 +1,13 @@
 package com.devassist.backend.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 public record ContextDnaRequest(
-        String displayName,
+        @JsonProperty("display_name")       String displayName,
         String role,
         String goal,
-        String skillLevel,
-        String techStack,
-        String resumeText,
-        Boolean personalizationOn
+        @JsonProperty("skill_level")        String skillLevel,
+        @JsonProperty("tech_stack")         String techStack,
+        @JsonProperty("resume_text")        String resumeText,
+        @JsonProperty("personalization_on") Boolean personalizationOn
 ) {}
