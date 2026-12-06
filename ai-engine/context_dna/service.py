@@ -14,7 +14,8 @@ def build_dna_context(profile: dict | None, relevant_events: list[dict]) -> str:
     Returns empty string when personalization is off or no data exists."""
     if not profile and not relevant_events:
         return ""
-    if profile and not profile.get("personalization_on", True):
+    # Treat NULL as enabled (only explicitly False means off)
+    if profile and profile.get("personalization_on") is False:
         return ""
 
     lines = ["<context_dna>"]
@@ -40,10 +41,30 @@ def build_dna_context(profile: dict | None, relevant_events: list[dict]) -> str:
             lines.append(f"    [{ev['feature']}] {ev['summary']}")
 
     lines.append("</context_dna>")
+
+    # Build a direct English instruction the LLM cannot misread
+    identity_parts: list[str] = []
+    if profile:
+        name = profile.get("display_name") or ""
+        role = profile.get("role") or ""
+        if name:
+            identity_parts.append(f"this user's name is \"{name}\"")
+        if role:
+            identity_parts.append(f"they study/work as \"{role}\"")
+
+    identity_note = ""
+    if identity_parts:
+        identity_note = (
+            f" You already know that {', and '.join(identity_parts)}."
+            " Answer identity questions (name, field of study, role) directly from this profile."
+            " Never say 'I don't have your name' or similar when this profile is present."
+        )
+
     lines.append(
-        "PERSONALIZATION RULE: Use the context above to tailor your answer. "
-        "Reference what the user already knows, their gaps, and their goals. "
-        "Never echo the raw XML block back to the user."
+        "CRITICAL PERSONALIZATION: The <context_dna> above is this user's real stored profile."
+        + identity_note
+        + " Personalize every response using their background, goals, and activity history."
+        " Never echo the raw XML back to the user."
     )
     return "\n".join(lines)
 

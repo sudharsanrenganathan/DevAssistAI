@@ -830,9 +830,11 @@ def _fetch_dna_context(user_email: str, query: str = "") -> str:
         else:
             relevant_events = get_recent_events(user_email, limit=10)
 
-        return build_dna_context(profile, relevant_events)
+        result = build_dna_context(profile, relevant_events)
+        print(f"🧬 DNA context: {len(result)} chars | profile={'yes' if profile else 'no'} | email={user_email[:30]}")
+        return result
     except Exception as e:
-        print(f"⚠ DNA context fetch failed (non-critical): {e}")
+        print(f"⚠ DNA context fetch failed (non-critical): {type(e).__name__}: {e}")
         return ""
 
 
